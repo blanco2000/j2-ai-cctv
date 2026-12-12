@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -17,6 +19,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -29,8 +32,9 @@ public class MainActivity extends Activity {
     private static final int REQ_CAMERA = 7;
 
     private SharedPreferences prefs;
-    private EditText geminiKey, tgToken, allowedIds, lokasi, model;
-    private Spinner cameraSpin, rotationSpin, sensSpin;
+    private EditText geminiKey, tgToken, allowedIds, lokasi, model, rtspUrl;
+    private ImageView preview;
+    private Spinner sourceSpin, cameraSpin, rotationSpin, sensSpin;
     private CheckBox autostart;
     private TextView status, logView;
     private final Handler ui = new Handler();
@@ -70,7 +74,17 @@ public class MainActivity extends Activity {
                 prefs.getString(Prefs.LOKASI, Prefs.DEFAULT_LOKASI), false);
         model = field(root, "Model Gemini", prefs.getString(Prefs.MODEL, Prefs.DEFAULT_MODEL), false);
 
-        cameraSpin = spinner(root, "Kamera", new String[]{"Belakang", "Depan"},
+        sourceSpin = spinner(root, "Sumber kamera", Prefs.SOURCES, prefs.getInt(Prefs.SOURCE, 0));
+        rtspUrl = field(root, "Alamat RTSP kamera CCTV (jika memakai kamera CCTV)",
+                prefs.getString(Prefs.RTSP_URL, ""), false);
+        rtspUrl.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        rtspUrl.setHint("rtsp://admin:PASSWORD@192.168.100.29:8554/Streaming/Channels/101");
+        root.addView(button("Tes kamera CCTV", Color.rgb(37, 99, 235), v -> testRtsp()));
+        preview = new ImageView(this);
+        preview.setAdjustViewBounds(true);
+        root.addView(preview);
+
+        cameraSpin = spinner(root, "Kamera HP (jika memakai kamera HP)", new String[]{"Belakang", "Depan"},
                 prefs.getInt(Prefs.CAMERA_ID, 0));
         rotationSpin = spinner(root, "Putar foto (derajat) — ubah jika hasil foto miring",
                 Prefs.ROTATIONS, rotationIndex(prefs.getInt(Prefs.ROTATION, 0)));
@@ -115,7 +129,7 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
 
-        askCameraPermission();
+        if (prefs.getInt(Prefs.SOURCE, 0) == 0) askCameraPermission();
     }
 
     @Override
@@ -138,6 +152,8 @@ public class MainActivity extends Activity {
                 .putString(Prefs.ALLOWED_IDS, allowedIds.getText().toString().trim())
                 .putString(Prefs.LOKASI, lokasi.getText().toString().trim())
                 .putString(Prefs.MODEL, model.getText().toString().trim())
+                .putInt(Prefs.SOURCE, sourceSpin.getSelectedItemPosition())
+                .putString(Prefs.RTSP_URL, rtspUrl.getText().toString().trim())
                 .putInt(Prefs.CAMERA_ID, cameraSpin.getSelectedItemPosition())
                 .putInt(Prefs.ROTATION, rotation)
                 .putInt(Prefs.SENSITIVITY, sensSpin.getSelectedItemPosition())
@@ -148,7 +164,11 @@ public class MainActivity extends Activity {
             toast("Isi Gemini API Key, Bot Token, dan ID Telegram dulu.");
             return;
         }
-        if (!hasCameraPermission()) {
+        if (sourceSpin.getSelectedItemPosition() == 1 && rtspUrl.getText().toString().trim().isEmpty()) {
+            toast("Isi alamat RTSP kamera CCTV dulu.");
+            return;
+        }
+        if (sourceSpin.getSelectedItemPosition() == 0 && !hasCameraPermission()) {
             askCameraPermission();
             toast("Izinkan akses kamera dulu, lalu tekan SIMPAN & MULAI lagi.");
             return;
@@ -157,6 +177,32 @@ public class MainActivity extends Activity {
         stopService(new Intent(this, CctvService.class));
         ui.postDelayed(() -> startService(new Intent(this, CctvService.class)), 800);
         toast("CCTV dimulai. Cek Telegram Anda.");
+    }
+
+    private void testRtsp() {
+        final String url = rtspUrl.getText().toString().trim();
+        if (url.isEmpty()) {
+            toast("Isi alamat RTSP dulu.");
+            return;
+        }
+        toast("Mengambil gambar dari kamera CCTV…");
+        new Thread(() -> {
+            try {
+                long t0 = System.currentTimeMillis();
+                byte[] jpeg = RtspSnapshot.grab(url, 20_000);
+                final Bitmap bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                final String msg = "Berhasil! " + (jpeg.length / 1024) + " KB, "
+                        + ((System.currentTimeMillis() - t0) / 100) / 10.0 + " detik";
+                LogBuffer.add("Tes kamera CCTV: " + msg);
+                runOnUiThread(() -> {
+                    preview.setImageBitmap(bmp);
+                    toast(msg);
+                });
+            } catch (Exception e) {
+                LogBuffer.add("Tes kamera CCTV gagal: " + e.getMessage());
+                runOnUiThread(() -> toast("Gagal: " + e.getMessage()));
+            }
+        }).start();
     }
 
     private boolean hasCameraPermission() {

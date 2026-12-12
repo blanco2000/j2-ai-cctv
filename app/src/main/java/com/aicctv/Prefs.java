@@ -18,13 +18,21 @@ final class Prefs {
     static final String FLASH_ON = "flash_on";
     static final String PANTAU_MIN = "pantau_min";
     static final String PANTAU_CHAT = "pantau_chat";
+    static final String SOURCE = "source"; // 0 = kamera HP, 1 = kamera CCTV RTSP
+    static final String RTSP_URL = "rtsp_url";
 
     static final String DEFAULT_MODEL = "gemini-flash-latest";
-    static final String DEFAULT_LOKASI = "halaman depan rumah";
+    static final String DEFAULT_LOKASI = "ruang tengah rumah";
 
     /** Label & ambang (% titik yang berubah) untuk sensitivitas gerakan. */
     static final String[] SENS_LABELS = {"Tinggi (gerakan kecil)", "Sedang (disarankan)", "Rendah (objek besar saja)"};
     static final int[] SENS_THRESHOLDS = {4, 8, 15};
+
+    static final String[] SOURCES = {"Kamera HP ini", "Kamera CCTV (RTSP/ONVIF, mis. Bardi)"};
+
+    static boolean useRtsp(SharedPreferences p) {
+        return p.getInt(SOURCE, 0) == 1 && !p.getString(RTSP_URL, "").trim().isEmpty();
+    }
 
     static final String[] ROTATIONS = {"0", "90", "180", "270"};
 

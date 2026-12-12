@@ -3,17 +3,19 @@
 Mengubah HP lama Samsung Galaxy J2 Prime (Android 6.0.1) menjadi CCTV pintar yang bisa diajak ngobrol lewat Telegram.
 Anda bertanya di Telegram → HP memotret → Gemini membaca foto → jawaban + foto dikirim balik.
 
-Contoh:
-- "di sana hujan nggak?" → foto halaman + "Iya, jalanan terlihat basah dan ada genangan…"
-- "motornya masih ada?" → foto + jawaban dari foto terbaru
+Contoh (kamera di ruang tengah):
+- "ada orang di ruang tengah?" → foto + "Tidak ada orang, lampu menyala dan TV mati."
+- "kucingnya lagi ngapain?" → foto + jawaban dari foto terbaru
+
+Sumber gambar bisa **kamera HP J2 Prime** atau **kamera CCTV WiFi yang mendukung ONVIF/RTSP**, misalnya Bardi. Kamera CCTV jauh lebih bagus untuk malam hari karena punya lampu inframerah.
 
 ## Fitur
 - **Tanya bebas**: setiap pesan teks memicu foto baru, lalu dijawab AI berdasarkan foto itu. Ingat 6 tanya-jawab terakhir, jadi pertanyaan lanjutan ("kalau sekarang?") tetap nyambung.
-- **/foto**: foto + penjelasan kondisi (cuaca, terang/gelap, ada orang/kendaraan).
+- **/foto**: foto + penjelasan kondisi (ada orang, lampu, pintu/jendela, hal tidak biasa).
 - **/fotosaja**: foto tanpa AI (hemat kuota).
 - **/pantau 30**: laporan foto otomatis tiap N menit (minimal 5). **/stop** untuk berhenti.
-- **/jaga_on** / **/jaga_off**: deteksi gerakan di HP. Gemini menyaring gerakan, jadi peringatan hanya dikirim kalau ada orang atau kendaraan, bukan daun atau kucing.
-- **/flash_on** / **/flash_off**: pakai flash saat memotret malam hari.
+- **/jaga_on** / **/jaga_off**: deteksi gerakan. Gemini menyaring gerakan, jadi peringatan hanya dikirim kalau ada orang, bukan kucing atau gorden. Cocok saat rumah kosong.
+- **/flash_on** / **/flash_off**: pakai flash saat memotret malam (khusus kamera HP).
 - **/status**: baterai, suhu, status fitur.
 - **/reset**: hapus riwayat obrolan.
 - Hanya ID Telegram yang diizinkan yang bisa memakai bot.
@@ -31,10 +33,25 @@ Contoh:
 
 ## Pemasangan di HP
 1. Buka aplikasi **Smart AI CCTV**, izinkan akses kamera.
-2. Isi Gemini API Key, Bot Token, ID Telegram, dan lokasi kamera (misal "teras depan menghadap jalan").
+2. Isi Gemini API Key, Bot Token, ID Telegram, dan lokasi kamera (misal "ruang tengah rumah").
 3. Tekan **SIMPAN & MULAI**. Telegram akan menerima pesan "CCTV J2 Prime online".
 4. Tekan **Matikan optimasi baterai** lalu pilih aplikasi ini → *Jangan optimalkan*.
 5. Kirim `/foto`. Jika fotonya miring, ubah **Putar foto** (biasanya 90 jika HP dipasang tegak), lalu SIMPAN & MULAI lagi.
+
+## Memakai kamera CCTV Bardi (RTSP/ONVIF)
+1. Di aplikasi Bardi: pilih kamera → Pengaturan → **Onvif** → nyalakan **Onvif Switch**, lalu **Reset Password** dan buat password. Catat **IP address**.
+2. Alamat yang berhasil untuk Bardi:
+   `rtsp://admin:PASSWORD@IP-KAMERA:8554/Streaming/Channels/101`
+   (Uji dulu di aplikasi VLC kalau ragu.)
+3. Di aplikasi Smart AI CCTV: **Sumber kamera** → *Kamera CCTV*, isi alamat RTSP, tekan **Tes kamera CCTV**. Gambar dari kamera akan tampil di layar.
+4. Tekan **SIMPAN & MULAI**.
+
+Catatan:
+- J2 Prime harus tersambung ke WiFi yang sama dengan kamera.
+- Kunci IP kamera di router (*DHCP reservation*) supaya alamatnya tidak berubah.
+- Kalau tes gagal di stream utama (`/101`), coba stream kecil `/102`.
+- Deteksi gerakan memakai stream kecil (`/102`) dan mengecek kira-kira tiap 10 detik.
+- Kalau password mengandung simbol seperti `@`, `:`, atau `/`, ganti dengan versi kode URL-nya (`@` → `%40`, `:` → `%3A`, `/` → `%2F`).
 
 ## Tips & keamanan
 - Biarkan HP tercolok charger dan pakai WiFi yang stabil.
@@ -46,6 +63,8 @@ Contoh:
 ## Struktur kode
 - `MainActivity` – layar pengaturan
 - `CctvService` – service latar depan: polling Telegram, perintah, laporan rutin, deteksi gerakan
-- `CameraHelper` – kamera tanpa layar (API Camera lama, stabil di Android 6) + deteksi gerakan
+- `CameraHelper` – kamera HP tanpa layar (API Camera lama, stabil di Android 6) + deteksi gerakan
+- `RtspSnapshot` – klien RTSP mini + dekoder H.264/H.265 bawaan Android untuk mengambil satu gambar dari kamera CCTV
+- `Thumb` – pembanding gambar untuk deteksi gerakan kamera CCTV
 - `TelegramApi`, `GeminiApi`, `Http` – pemanggilan API tanpa library tambahan
 - `BootReceiver` – menyala otomatis setelah restart
