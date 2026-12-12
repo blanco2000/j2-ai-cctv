@@ -7,10 +7,8 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
     body { background: #090d16; color: #f8fafc; height: 100vh; width: 100vw; overflow: hidden; display: flex; }
-    
-    /* Panel Kiri: Pratinjau Kamera */
     .cam-panel { flex: 1.4; position: relative; background: #000; display: flex; align-items: center; justify-content: center; }
-    video { width: 100%; height: 100%; object-fit: cover; }
+    video { width: 100%; height: 100%; object-fit: cover; background: #000; }
     .badge { position: absolute; top: 12px; left: 12px; background: rgba(15, 23, 42, 0.85); padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; display: flex; align-items: center; gap: 8px; border: 1px solid #334155; }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; }
     .dot.active { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
@@ -18,8 +16,6 @@
     .motion-label { font-size: 11px; color: #94a3b8; margin-bottom: 4px; display: flex; justify-content: space-between; }
     .motion-bg { width: 100%; height: 6px; background: #1e293b; border-radius: 4px; overflow: hidden; }
     .motion-fill { height: 100%; width: 0%; background: #38bdf8; transition: width 0.2s; }
-
-    /* Panel Kanan: Kontrol & Log */
     .ctrl-panel { flex: 1; background: #111827; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; border-left: 1px solid #1f2937; overflow-y: auto; }
     h2 { font-size: 15px; color: #38bdf8; margin-bottom: 8px; }
     .input-group { margin-bottom: 8px; }
@@ -77,14 +73,13 @@
       <div class="btn-row">
         <button class="btn-start" onclick="startGuard()">MULAI JAGA</button>
         <button class="btn-stop" onclick="stopGuard()">BERHENTI</button>
-        <button class="btn-test" onclick="manualSnap('Tes manual dari HP')">TES FOTO</button>
+        <button class="btn-test" onclick="manualSnap('Tes manual')">TES FOTO</button>
       </div>
     </div>
 
     <div class="log-box" id="logBox">Siap. Isi konfigurasi lalu tekan MULAI JAGA.</div>
   </div>
 
-  <!-- Canvas tersembunyi untuk deteksi gerakan & ambil foto -->
   <canvas id="motionCanvas" width="64" height="48" style="display:none;"></canvas>
   <canvas id="snapCanvas" width="640" height="480" style="display:none;"></canvas>
 
@@ -98,10 +93,13 @@
     var isGuarding = false;
     var prevFrame = null;
     var lastAlertTime = 0;
-    var COOLDOWN_MS = 20000; // Jeda minimal 20 detik antar laporan agar tidak spam
+    var COOLDOWN_MS = 20000;
     var lastUpdateId = 0;
 
-    // Muat pengaturan tersimpan
+    window.onerror = function (msg, url, line) {
+      addLog('JS Error: ' + msg + ' (baris ' + line + ')');
+    };
+
     window.onload = function () {
       document.getElementById('geminiKey').value = localStorage.getItem('geminiKey') || '';
       document.getElementById('tgToken').value = localStorage.getItem('tgToken') || '';
@@ -123,7 +121,6 @@
       localStorage.setItem('tgChatId', document.getElementById('tgChatId').value.trim());
     }
 
-    // Aktifkan Kamera Belakang
     function initCamera() {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         navigator.mediaDevices.getUserMedia({
@@ -131,12 +128,12 @@
           audio: false
         }).then(function (stream) {
           video.srcObject = stream;
-          addLog('Kamera belakang aktif.');
+          addLog('Kamera aktif.');
         }).catch(function (err) {
           addLog('Gagal akses kamera: ' + err.message);
         });
       } else {
-        addLog('Browser/WebView tidak mendukung getUserMedia.');
+        addLog('WebView tidak mendukung getUserMedia.');
       }
     }
 
@@ -160,7 +157,6 @@
       addLog('Penjagaan dihentikan.');
     }
 
-    // Loop deteksi gerakan setiap 600ms (ringan untuk CPU J2 Prime)
     setInterval(function () {
       if (!video.videoWidth) return;
       mCtx.drawImage(video, 0, 0, 64, 48);
@@ -200,11 +196,15 @@
       analyzeAndSend(true, reason);
     }
 
-    // Potret gambar -> Kirim ke Gemini Vision -> Jika relevan kirim ke Telegram
     function analyzeAndSend(forceSend, customLabel) {
       var geminiKey = document.getElementById('geminiKey').value.trim();
       var tgToken = document.getElementById('tgToken').value.trim();
       var tgChatId = document.getElementById('tgChatId').value.trim();
+
+      if (!video.videoWidth) {
+        addLog('Kamera belum siap/aktif.');
+        return;
+      }
 
       sCtx.drawImage(video, 0, 0, 640, 480);
       var dataUrl = sCanvas.toDataURL('image/jpeg', 0.8);
@@ -236,10 +236,8 @@
                 addLog('AI: Hanya gerakan alam/hewan (diabaikan).');
               } else {
                 addLog('AI: ' + reply);
-                var caption = (customLabel ? '[' + customLabel + ']
-' : '🚨 DETEKSI CCTV RUMAH:
-') + reply;
-                sendPhotoToTelegram(tgToken, tgChatId, dataUrl, caption);
+                var prefix = customLabel ? '[' + customLabel + ']\n' : 'DETEKSI CCTV RUMAH:\n';
+                sendPhotoToTelegram(tgToken, tgChatId, dataUrl, prefix + reply);
               }
             } catch (e) {
               addLog('Gagal baca respons AI.');
@@ -253,7 +251,6 @@
     }
 
     function sendPhotoToTelegram(token, chatId, dataUrl, caption) {
-      // Ubah base64 dataURL menjadi Blob
       var byteString = atob(dataUrl.split(',')[1]);
       var ab = new ArrayBuffer(byteString.length);
       var ia = new Uint8Array(ab);
@@ -281,7 +278,6 @@
       xhr.send(formData);
     }
 
-    // Cek perintah masuk dari Telegram (/cek atau /foto)
     function pollTelegramCommands() {
       var tgToken = document.getElementById('tgToken').value.trim();
       var tgChatId = document.getElementById('tgChatId').value.trim();
