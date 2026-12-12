@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.aicctv'
+    compileSdk 33
+
+    defaultConfig {
+        applicationId "com.aicctv.j2prime"
+        minSdk 21
+        targetSdk 23
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+dependencies {
+}
